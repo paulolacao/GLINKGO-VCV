@@ -1,0 +1,117 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  engine:
+    name: Engine checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup toolchain install stable --profile minimal -c rustfmt,clippy && rustup default stable
+      - run: cargo fmt --check
+        working-directory: engine
+      - run: cargo clippy --all-targets --locked -- -D warnings
+        working-directory: engine
+      - run: cargo test --locked
+        working-directory: engine
+
+  plugin:
+    name: Plugin ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: win-x64, os: windows-latest, target: x86_64-pc-windows-gnu }
+          - { name: lin-x64, os: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
+          - { name: mac-x64, os: macos-15-intel, target: x86_64-apple-darwin }
+          - { name: mac-arm64, os: macos-15, target: aarch64-apple-darwin }
+    defaults:
+      run:
+        shell: bash
+    env:
+      RACK_DIR: ${{ github.workspace }}/Rack-SDK
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add ${{ matrix.target }}
+      - name: Rack SDK
+        run: |
+          curl -sSfL -o sdk.zip https://vcvrack.com/downloads/Rack-SDK-latest-${{ matrix.name }}.zip
+          unzip -q sdk.zip && rm sdk.zip && ls Rack-SDK
+
+      - name: MSYS2
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          path-type: inherit
+          install: make jq zstd tar mingw-w64-x86_64-gcc
+      # The Windows SDK has no libRack.dll, so the plugin can't be loaded here: run
+      # `make test` on a computer with Rack.
+      - name: Build (Windows)
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: RACK_DIR=$(cygpath -m "$RACK_DIR") make -j4 dist
+
+      - name: Libraries of libRack
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libgl1 libopengl0 libglu1-mesa libx11-6 libasound2 libjack-jackd2-0 libpulse0 zstd jq
+      - name: Build and play (Mac, Linux)
+        if: runner.os != 'Windows'
+        run: |
+          make -j4 dist
+          make test
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: glinkgo-${{ matrix.name }}
+          path: dist/*.vcvplugin
+          if-no-files-found: error
+
+  # The same steps as VCV's rack-plugin-toolchain (its compilers, with Rust added): shows whether
+  # the VCV Library's way of building works with this plugin.
+  toolchain:
+    name: VCV toolchain ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: win-x64, target: x86_64-pc-windows-gnu }
+          - { name: lin-x64, target: x86_64-unknown-linux-gnu }
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add ${{ matrix.target }}
+      - name: Build
+        run: |
+          mkdir out && chmod -R a+rwX .
+          docker run --rm --user root \
+            -v "$PWD":/plugin -v "$HOME/.rustup":/rustup:ro -v "$(rustc --print sysroot)":/rust:ro \
+            ghcr.io/qno/rack-plugin-toolchain-win-linux:latest bash -c '
+              set -e
+              cd "$(dirname "$(find / -name Makefile -path "*toolchain*" -maxdepth 5 2>/dev/null | head -1)")"
+              pwd; ls
+              export PATH="/rust/bin:$PATH" CARGO_HOME=/tmp/cargo
+              cargo --version
+              git config --global --add safe.directory "*"
+              make plugin-build-${{ matrix.name }} PLUGIN_DIR=/plugin PLUGIN_BUILD_DIR=/plugin/out'
+          ls -la out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: toolchain-${{ matrix.name }}
+          path: out/*.vcvplugin

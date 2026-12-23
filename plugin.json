@@ -1,0 +1,18 @@
+{
+  "slug": "glinkgo",
+  "name": "glinkgo",
+  "version": "2.0.0",
+  "license": "GPL-3.0-or-later",
+  "brand": "glinkgo",
+  "author": "paulolacao",
+  "pluginUrl": "https://github.com/paulolacao/GLINKGO-VCV",
+  "sourceUrl": "https://github.com/paulolacao/GLINKGO-VCV",
+  "modules": [
+    {
+      "slug": "Gen",
+      "name": "Gen",
+      "description": "Bank of up to 16 always-on generators for dense, evolving textures",
+      "tags": ["Drone", "Oscillator", "Polyphonic", "Noise", "Waveshaper"]
+    }
+  ]
+}
