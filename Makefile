@@ -39,7 +39,7 @@ $(ENGINE): engine/Cargo.toml engine/Cargo.lock $(wildcard engine/src/*.rs)
 # Loads the built plugin as Rack does and checks its sound (tests/host.cpp). On Windows, Rack's own
 # folder (libRack.dll) must be on the PATH.
 ifdef ARCH_LIN
-	HOST_LDFLAGS := -ldl
+HOST_LDFLAGS := -ldl
 endif
 test: all
 	$(CXX) $(filter-out -municode -MMD -MP,$(CXXFLAGS)) tests/host.cpp -o build/host -L$(RACK_DIR) -lRack $(HOST_LDFLAGS)
