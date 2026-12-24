@@ -48,7 +48,8 @@ jobs:
       - name: Rack SDK
         run: |
           curl -sSfL -o sdk.zip https://vcvrack.com/downloads/Rack-SDK-latest-${{ matrix.name }}.zip
-          unzip -q sdk.zip && rm sdk.zip && ls Rack-SDK
+          if command -v unzip; then unzip -q sdk.zip; else 7z x -y sdk.zip > /dev/null; fi
+          rm sdk.zip && ls Rack-SDK
 
       - name: MSYS2
         if: runner.os == 'Windows'
@@ -70,10 +71,15 @@ jobs:
       - name: Build and play (Mac, Linux)
         if: runner.os != 'Windows'
         run: |
-          make -j4 dist
-          make test
+          set -o pipefail
+          { make -j4 dist && make test; } 2>&1 | tee build.log
 
-      - uses: actions/upload-artifact@v4
+      # Shown on the run's page.
+      - name: Errors
+        if: failure()
+        run: test ! -f build.log || echo "::error::$(tail -c 3000 build.log | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+
+      - uses: actions/upload-artifact@v6
         with:
           name: glinkgo-${{ matrix.name }}
           path: dist/*.vcvplugin
@@ -100,6 +106,7 @@ jobs:
       - name: Build
         run: |
           mkdir out && chmod -R a+rwX .
+          set -o pipefail
           docker run --rm --user root \
             -v "$PWD":/plugin -v "$HOME/.rustup":/rustup:ro -v "$(rustc --print sysroot)":/rust:ro \
             ghcr.io/qno/rack-plugin-toolchain-win-linux:latest bash -c '
@@ -109,9 +116,13 @@ jobs:
               export PATH="/rust/bin:$PATH" CARGO_HOME=/tmp/cargo
               cargo --version
               git config --global --add safe.directory "*"
-              make plugin-build-${{ matrix.name }} PLUGIN_DIR=/plugin PLUGIN_BUILD_DIR=/plugin/out'
+              make plugin-build-${{ matrix.name }} PLUGIN_DIR=/plugin PLUGIN_BUILD_DIR=/plugin/out' 2>&1 | tee build.log
+          sudo chmod -R a+rX out
           ls -la out
-      - uses: actions/upload-artifact@v4
+      - name: Errors
+        if: failure()
+        run: echo "::error::$(tail -c 3000 build.log | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+      - uses: actions/upload-artifact@v6
         with:
           name: toolchain-${{ matrix.name }}
           path: out/*.vcvplugin
