@@ -15,13 +15,17 @@ ifdef ARCH_LIN
 	RUST_TARGET := x86_64-unknown-linux-gnu
 	RUST_LIBS := -lpthread -ldl -lm
 endif
+ifdef ARCH_X64
+	# What Rack itself needs.
+	RUST_ENV := RUSTFLAGS="-C target-cpu=nehalem"
+endif
 ifdef ARCH_MAC
 ifdef ARCH_ARM64
 	RUST_TARGET := aarch64-apple-darwin
-	RUST_ENV := MACOSX_DEPLOYMENT_TARGET=11.0
+	RUST_ENV += MACOSX_DEPLOYMENT_TARGET=11.0
 else
 	RUST_TARGET := x86_64-apple-darwin
-	RUST_ENV := MACOSX_DEPLOYMENT_TARGET=10.12
+	RUST_ENV += MACOSX_DEPLOYMENT_TARGET=10.12
 endif
 endif
 

@@ -2,8 +2,8 @@
 //! `gen_mod` because `gen` is a reserved word in Rust 2024.
 
 use crate::biquad::Biquad;
-use crate::channels::unit_channel_weight;
-use crate::math::{clamp, db_to_gain, param_at, round_count, smoothing_coef};
+use crate::channels::{MAX_CHANNELS, unit_channel_weight};
+use crate::math::{clamp, db_to_gain, fast_sin, param_at, round_count, smoothing_coef};
 use crate::oscillator::{poly_blamp, poly_blep, uint_to_bipolar, xorshift32};
 use crate::pitch_grid::{PitchGrid, quantize_hz};
 use std::f64::consts::{FRAC_1_SQRT_2, PI, TAU};
@@ -108,7 +108,7 @@ pub fn gen_fold_drive(s: f64) -> f64 {
 #[inline]
 pub fn gen_fold(x: f64, g: f64) -> f64 {
     if g > 0.0 {
-        (g * x).sin() / g.min(1.0)
+        fast_sin(g * x) / g.min(1.0)
     } else {
         x
     }
@@ -204,6 +204,9 @@ pub struct GenBank {
     lin: [f32; GEN_MAX],
     fade_coef: f64,
     pan_coef: f64,
+    /// The rectangle's width, and what it was worked out from (narrowest width, timbre).
+    pw: [f64; GEN_MAX],
+    pw_of: [(f64, f64); GEN_MAX],
     /// Generators primed (their channel gains start at their targets).
     primed: usize,
     /// Quantize's notes (Quantize to) and Root (semitones above C).
@@ -216,7 +219,7 @@ pub struct GenBank {
 
 impl GenBank {
     pub fn new(sample_rate: f64, seed: u32, channels: usize) -> Self {
-        let n = channels.max(1);
+        let n = channels.clamp(1, MAX_CHANNELS);
         let mut s = if seed == 0 { 1 } else { seed };
         let mut phase = [0.0; GEN_MAX];
         let mut noise = [1; GEN_MAX];
@@ -233,8 +236,8 @@ impl GenBank {
             sample_rate,
             phase,
             fade: [0.0; GEN_MAX],
-            ch_gain: vec![0.0; GEN_MAX * n].into_boxed_slice(),
-            t_ch_gain: vec![0.0; GEN_MAX * n].into_boxed_slice(),
+            ch_gain: vec![0.0; GEN_MAX * MAX_CHANNELS].into_boxed_slice(),
+            t_ch_gain: vec![0.0; GEN_MAX * MAX_CHANNELS].into_boxed_slice(),
             noise,
             ic1: [0.0; GEN_MAX],
             ic2: [0.0; GEN_MAX],
@@ -251,6 +254,8 @@ impl GenBank {
             lin: [0.0; GEN_MAX],
             fade_coef: smoothing_coef(0.02, sample_rate),
             pan_coef: smoothing_coef(0.01, sample_rate),
+            pw: [0.5; GEN_MAX],
+            pw_of: [(f64::NAN, f64::NAN); GEN_MAX],
             primed: 0,
             grid: PitchGrid::Semitone,
             root: 9,
@@ -261,6 +266,18 @@ impl GenBank {
 
     pub fn channels(&self) -> usize {
         self.channels
+    }
+
+    /// Another sample rate or number of channels, without allocating: the generators keep their
+    /// phases and fade in on their new channels.
+    pub fn configure(&mut self, sample_rate: f64, channels: usize) {
+        self.channels = channels.clamp(1, MAX_CHANNELS);
+        self.sample_rate = sample_rate;
+        self.fade_coef = smoothing_coef(0.02, sample_rate);
+        self.pan_coef = smoothing_coef(0.01, sample_rate);
+        self.last_react = [f32::NAN; GEN_MAX];
+        self.ch_gain.fill(0.0);
+        self.t_ch_gain.fill(0.0);
     }
 
     /// Quantize's notes: a Quantize to option's grid and a Root (semitones above C).
@@ -400,7 +417,12 @@ impl GenBank {
                     } else {
                         GEN_MAX_PM_INDEX
                     });
-                let mut wave = param_at(sine_gain, i) * 0.01 * (x + beta * x.sin()).sin();
+                let bent = if beta > 0.0 {
+                    x + beta * fast_sin(x)
+                } else {
+                    x
+                };
+                let mut wave = param_at(sine_gain, i) * 0.01 * fast_sin(bent);
 
                 let tg = param_at(tri_gain, i) * 0.01;
                 if tg != 0.0 {
@@ -414,8 +436,12 @@ impl GenBank {
                 if rg != 0.0 {
                     // 0 % square … 100 % one-sample click, on a log curve.
                     let min_pw = 0.5f64.min(dt.max(1e-6));
-                    let pw =
-                        0.5 * (min_pw / 0.5).powf(clamp(param_at(rect_timbre, i) * 0.01, 0.0, 1.0));
+                    let timbre = param_at(rect_timbre, i);
+                    if self.pw_of[k] != (min_pw, timbre) {
+                        self.pw_of[k] = (min_pw, timbre);
+                        self.pw[k] = 0.5 * (min_pw / 0.5).powf(clamp(timbre * 0.01, 0.0, 1.0));
+                    }
+                    let pw = self.pw[k];
                     wave += rg * dc_free_pulse(aligned_pulse_phase(phase, pw), dt, pw);
                 }
 

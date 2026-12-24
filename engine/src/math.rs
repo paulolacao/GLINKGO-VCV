@@ -12,6 +12,25 @@ pub fn round_half_up(x: f64) -> f64 {
     (x + 0.5).floor()
 }
 
+/// `x.sin()` within 1e-9 (−180 dB), several times faster: a polynomial on the nearest half turn.
+/// For |x| up to a few thousand.
+#[inline]
+pub fn fast_sin(x: f64) -> f64 {
+    let n = (x * std::f64::consts::FRAC_1_PI).round_ties_even();
+    let r = x - n * std::f64::consts::PI;
+    let r2 = r * r;
+    // Taylor up to r¹³; every other half turn is upside down.
+    let p = 1.0 / 6_227_020_800.0;
+    let p = p * r2 - 1.0 / 39_916_800.0;
+    let p = p * r2 + 1.0 / 362_880.0;
+    let p = p * r2 - 1.0 / 5040.0;
+    let p = p * r2 + 1.0 / 120.0;
+    let p = p * r2 - 1.0 / 6.0;
+    let y = r + r * r2 * p;
+    let odd = n - 2.0 * (n * 0.5).floor();
+    y - 2.0 * odd * y
+}
+
 /// A count from a parameter: `round_half_up(x)` limited to `lo…hi` (NaN gives 0).
 #[inline]
 pub fn round_count(x: f64, lo: usize, hi: usize) -> usize {

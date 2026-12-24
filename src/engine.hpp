@@ -23,9 +23,11 @@ static_assert(sizeof(GenParams) == (18 + 4 * GEN_MAX) * sizeof(float), "GenParam
 struct GenEngine;
 
 extern "C" {
-	// Allocates: not on the audio thread, except while Rack holds it (sample rate changes).
+	// Allocates: not on the audio thread.
 	GenEngine* gen_new(double sampleRate, uint32_t channels);
 	void gen_free(GenEngine* engine);
+	// 1 to 16 channels.
+	void gen_configure(GenEngine* engine, double sampleRate, uint32_t channels);
 	void gen_set_quantize(GenEngine* engine, uint32_t grid, uint32_t root);
 	void gen_process(GenEngine* engine, const GenParams* params, const float* input, uint32_t inputChannels, float* output, uint32_t frames);
 }

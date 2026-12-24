@@ -100,6 +100,14 @@ impl Params {
     }
 }
 
+fn valid_rate(sample_rate: f64) -> f64 {
+    if sample_rate.is_finite() && sample_rate >= 1000.0 {
+        sample_rate
+    } else {
+        48000.0
+    }
+}
+
 /// The bank with its parameter glides and the input matched to its channels. Allocation-free
 /// after construction.
 #[derive(Debug, Clone)]
@@ -115,17 +123,18 @@ pub struct Engine {
 impl Engine {
     pub fn new(sample_rate: f64, channels: usize) -> Self {
         let channels = channels.clamp(1, MAX_CHANNELS);
-        let sample_rate = if sample_rate.is_finite() && sample_rate >= 1000.0 {
-            sample_rate
-        } else {
-            48000.0
-        };
         Self {
-            bank: GenBank::new(sample_rate, GEN_SEED, channels),
+            bank: GenBank::new(valid_rate(sample_rate), GEN_SEED, channels),
             last: None,
             ramps: vec![[0.0; MAX_FRAMES]; VALUES].into_boxed_slice(),
-            fan: vec![[0.0; MAX_FRAMES]; channels].into_boxed_slice(),
+            fan: vec![[0.0; MAX_FRAMES]; MAX_CHANNELS].into_boxed_slice(),
         }
+    }
+
+    /// Another sample rate or number of channels, without allocating.
+    pub fn configure(&mut self, sample_rate: f64, channels: usize) {
+        self.bank
+            .configure(valid_rate(sample_rate), channels.clamp(1, MAX_CHANNELS));
     }
 
     pub fn channels(&self) -> usize {
@@ -177,7 +186,7 @@ impl Engine {
         }
 
         let n = self.bank.channels();
-        for (c, sum) in self.fan.iter_mut().enumerate() {
+        for (c, sum) in self.fan.iter_mut().enumerate().take(n) {
             sum.fill(0.0);
             let sources = ins.len();
             let own = if sources > n {

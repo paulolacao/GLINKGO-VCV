@@ -5,7 +5,7 @@ mod common;
 use common::*;
 use glinkgo_gen::bank::{GEN_MAX, GEN_SEED, GenBank, GenBankParams};
 use glinkgo_gen::engine::{MAX_FRAMES, Params};
-use glinkgo_gen::ffi::{gen_free, gen_new, gen_process, gen_set_quantize};
+use glinkgo_gen::ffi::{gen_configure, gen_free, gen_new, gen_process, gen_set_quantize};
 
 const SR: f64 = 48000.0;
 
@@ -209,6 +209,37 @@ fn stays_finite_at_the_extremes_and_recovers_from_bad_values() {
                 );
             }
         }
+    }
+}
+
+#[test]
+fn channels_and_sample_rate_change_while_it_plays() {
+    let p = params(&settings_of(&[("generators", 1.0), ("g1_pitch", 1000.0)]));
+    let block = |g, channels: usize| {
+        let mut y = vec![0.0f32; channels * MAX_FRAMES];
+        // SAFETY: `g` is live and `y` holds every channel's block.
+        unsafe { gen_process(g, &p, std::ptr::null(), 0, y.as_mut_ptr(), 32) };
+        y
+    };
+    // SAFETY: the engine is live until `gen_free` and used from here only.
+    unsafe {
+        let g = gen_new(SR, 2);
+        for (rate, channels) in [(SR, 2), (SR, 16), (96000.0, 5), (44100.0, 1)] {
+            gen_configure(g, rate, channels as u32);
+            for _ in 0..200 {
+                block(g, channels);
+            }
+            let mut last = vec![];
+            while (last.len() as f64) < rate {
+                last.extend_from_slice(&block(g, channels)[(channels - 1) * MAX_FRAMES..]);
+            }
+            let hz = rising_zero_crossings(&last) as f64;
+            assert!(
+                (hz - 1000.0).abs() <= 2.0,
+                "{hz} Hz at {rate}, {channels} channels"
+            );
+        }
+        gen_free(g);
     }
 }
 

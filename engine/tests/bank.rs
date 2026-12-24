@@ -160,6 +160,15 @@ fn share_at(x: &[f32], hz: f64) -> f64 {
 }
 
 #[test]
+fn the_fast_sine_is_a_sine() {
+    for i in -400_000..400_000 {
+        let x = f64::from(i) * 0.0002;
+        let e = (glinkgo_gen::math::fast_sin(x) - x.sin()).abs();
+        assert!(e < 1e-9, "{x}: {e}");
+    }
+}
+
+#[test]
 fn sloped_triangle_is_a_triangle_or_a_saw_within_bounds() {
     let dt = 440.0 / SR;
     let mut max_abs = 0.0f64;

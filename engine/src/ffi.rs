@@ -21,6 +21,18 @@ pub unsafe extern "C" fn gen_free(engine: *mut Engine) {
     }
 }
 
+/// Another sample rate or number of channels (1–16). Allocates nothing.
+///
+/// # Safety
+/// `engine` comes from [`gen_new`], and nothing else uses it during the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gen_configure(engine: *mut Engine, sample_rate: f64, channels: u32) {
+    // SAFETY: the caller gives a live engine that nothing else uses now.
+    if let Some(engine) = unsafe { engine.as_mut() } {
+        engine.configure(sample_rate, channels as usize);
+    }
+}
+
 /// Quantize to (its place in the menu) and Root (semitones above C).
 ///
 /// # Safety

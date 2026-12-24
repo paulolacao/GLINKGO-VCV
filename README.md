@@ -5,10 +5,28 @@
 evolving textures. Each one mixes a sine, a triangle, a rectangle and filtered noise at its own
 pitch, and can fold that mix into a brighter shape.
 
-**In development.** This first version proves the sound engine inside Rack: only Generators, Ratio,
-Shape, Gain, the audio input and V/Oct are there. The panel in
-[design/panel-mockup.png](design/panel-mockup.png), with every parameter, its CV and an area to drag
-the generators in, comes next.
+![The Gen module](design/panel.png)
+
+## Using Gen
+
+- **The discs are the generators.** Left–right is the pitch, up–down the Spread (how far a generator
+  reaches the other channels) or, with **Y axis**, its Gain. Click an empty spot to add one, drag to
+  move it (Ctrl: finely), double-click to remove it, right-click for all its values; the pitch also
+  takes a note such as F#3.
+- **Every knob has its CV right below it**, with an attenuverter that starts at 0: turn it up for the
+  cable to do anything. At 100 %, 10 V moves the parameter over its whole range.
+- **V/Oct, Gain, Spread and Shape at the bottom move each generator on its own:** channel 1 of a
+  polyphonic cable moves generator 1, and so on. A mono cable moves them all.
+- **Generators take turns over the channels** (green on the left, red on the right). Patch only L to
+  hear both together. The module's menu sets 1 to 16 channels; Poly carries them all.
+- **In** blends with the generators (Mix), and with Duck/Follow each generator follows the input
+  around its own pitch, or ducks under it: at 100 %, with many sines, that is a vocoder.
+- **Quantize** plays only the notes of the scale and root chosen in the disc area.
+
+The sound comes out 32 samples late (0.7 ms at 48 kHz).
+
+**In development:** not in the VCV Library yet. Each
+[build](https://github.com/paulolacao/GLINKGO-VCV/actions) has the plugin for Windows, Linux and Mac.
 
 ## Building
 
